@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StatusGroup {
+  WAITING
+  CALLING
+  PROCESSING
+  PAUSED
+  CLOSED
+
+  @@map("status_group")
+}
+
+enum BuiltinCode {
+  DOI
+  GOI
+  XU_LY
+  KET_THUC
+  HET_HAN
+
+  @@map("builtin_code")
+}
+
+enum EmergencyLevel {
+  CRITICAL
+  URGENT
+
+  @@map("emergency_level")
+}
+
+enum Language {
+  vi
+  en
+
+  @@map("language")
+}
+
+model Facility {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  name          String
+  nameEn        String?  @map("name_en")
+  dayEndTime    DateTime @map("day_end_time") @db.Time(0)
+  priorityLimit Int      @default(3) @map("priority_limit")
+
+  users          UserAccount[]
+  locations      Location[]
+  services       Service[]
+  statuses       Status[]
+  kiosks         Kiosk[]
+  displays       Display[]
+  priorityGroups PriorityGroup[]
+
+  @@map("facility")
+}
+
+model UserAccount {
+  id           Int     @id @default(autoincrement())
+  facilityId   Int     @map("facility_id")
+  username     String  @unique
+  passwordHash String  @map("password_hash")
+  fullName     String  @map("full_name")
+  isStaff      Boolean @default(false) @map("is_staff")
+  isManager    Boolean @default(false) @map("is_manager")
+
+  facility       Facility          @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  assignments    StaffAssignment[]
+  createdTickets Ticket[]
+  ticketHistory  TicketHistory[]
+
+  @@map("user_account")
+}
+
+model StaffAssignment {
+  userId     Int @map("user_id")
+  locationId Int @map("location_id")
+
+  user     UserAccount @relation(fields: [userId], references: [id], onDelete: Restrict)
+  location Location    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@id([userId, locationId])
+  @@map("staff_assignment")
+}
+
+model Location {
+  id             Int     @id @default(autoincrement())
+  facilityId     Int     @map("facility_id")
+  parentId       Int?    @map("parent_id")
+  kind           String
+  name           String
+  nameEn         String? @map("name_en")
+  isServicePoint Boolean @default(false) @map("is_service_point")
+  pointCode      String? @map("point_code")
+  isOpen         Boolean @default(true) @map("is_open")
+  priorityStreak Int     @default(0) @map("priority_streak")
+
+  facility    Facility          @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  parent      Location?         @relation("LocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    Location[]        @relation("LocationTree")
+  services    LocationService[]
+  assignments StaffAssignment[]
+  kiosks      Kiosk[]
+  displays    DisplayLocation[]
+  tickets     Ticket[]
+
+  @@unique([facilityId, pointCode])
+  @@map("location")
+}
+
+model Service {
+  id         Int     @id @default(autoincrement())
+  facilityId Int     @map("facility_id")
+  name       String
+  nameEn     String? @map("name_en")
+  isActive   Boolean @default(true) @map("is_active")
+
+  facility  Facility          @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  locations LocationService[]
+  tickets   Ticket[]
+
+  @@map("service")
+}
+
+model LocationService {
+  locationId Int @map("location_id")
+  serviceId  Int @map("service_id")
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@id([locationId, serviceId])
+  @@map("location_service")
+}
+
+model Kiosk {
+  id          Int      @id @default(autoincrement())
+  facilityId  Int      @map("facility_id")
+  locationId  Int      @map("location_id")
+  code        String
+  name        String
+  defaultLang Language @default(vi) @map("default_lang")
+  isActive    Boolean  @default(true) @map("is_active")
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  tickets  Ticket[]
+
+  @@unique([facilityId, code])
+  @@map("kiosk")
+}
+
+model Display {
+  id         Int     @id @default(autoincrement())
+  facilityId Int     @map("facility_id")
+  code       String
+  name       String
+  isActive   Boolean @default(true) @map("is_active")
+  showAll    Boolean @default(false) @map("show_all")
+
+  facility  Facility          @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  locations DisplayLocation[]
+
+  @@unique([facilityId, code])
+  @@map("display")
+}
+
+model DisplayLocation {
+  displayId  Int @map("display_id")
+  locationId Int @map("location_id")
+
+  display  Display  @relation(fields: [displayId], references: [id], onDelete: Restrict)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@id([displayId, locationId])
+  @@map("display_location")
+}
+
+model Status {
+  id          Int          @id @default(autoincrement())
+  facilityId  Int          @map("facility_id")
+  name        String
+  statusGroup StatusGroup  @map("status_group")
+  builtinCode BuiltinCode? @map("builtin_code")
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  facility    Facility         @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  rulesFrom   TransitionRule[] @relation("RuleFrom")
+  rulesTo     TransitionRule[] @relation("RuleTo")
+  tickets     Ticket[]
+  historyFrom TicketHistory[]  @relation("HistoryFrom")
+  historyTo   TicketHistory[]  @relation("HistoryTo")
+
+  @@unique([facilityId, builtinCode])
+  @@map("status")
+}
+
+model TransitionRule {
+  id            Int     @id @default(autoincrement())
+  fromStatusId  Int     @map("from_status_id")
+  toStatusId    Int     @map("to_status_id")
+  staffCanClick Boolean @default(false) @map("staff_can_click")
+  autoAfterMin  Int?    @map("auto_after_min")
+
+  fromStatus Status @relation("RuleFrom", fields: [fromStatusId], references: [id], onDelete: Restrict)
+  toStatus   Status @relation("RuleTo", fields: [toStatusId], references: [id], onDelete: Restrict)
+
+  @@unique([fromStatusId, toStatusId])
+  @@map("transition_rule")
+}
+
+model PriorityGroup {
+  id            Int     @id @default(autoincrement())
+  facilityId    Int?    @map("facility_id")
+  code          String
+  name          String
+  nameEn        String? @map("name_en")
+  level         Int
+  conditionText String? @map("condition_text")
+  legalBasis    String? @map("legal_basis")
+  isActive      Boolean @default(true) @map("is_active")
+
+  facility Facility? @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  tickets  Ticket[]
+
+  @@map("priority_group")
+}
+
+model Ticket {
+  id              Int             @id @default(autoincrement())
+  locationId      Int             @map("location_id")
+  serviceId       Int             @map("service_id")
+  statusId        Int             @map("status_id")
+  priorityGroupId Int?            @map("priority_group_id")
+  kioskId         Int?            @map("kiosk_id")
+  createdBy       Int?            @map("created_by")
+  emergencyLevel  EmergencyLevel? @map("emergency_level")
+  ticketCode      String          @map("ticket_code")
+  issueDate       DateTime        @map("issue_date") @db.Date
+  seqNo           Int             @map("seq_no")
+  customerName    String?         @map("customer_name")
+  issuedAt        DateTime        @default(now()) @map("issued_at") @db.Timestamptz(3)
+  statusSince     DateTime        @default(now()) @map("status_since") @db.Timestamptz(3)
+  version         Int             @default(1)
+
+  location      Location        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  service       Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  status        Status          @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  priorityGroup PriorityGroup?  @relation(fields: [priorityGroupId], references: [id], onDelete: Restrict)
+  kiosk         Kiosk?          @relation(fields: [kioskId], references: [id], onDelete: Restrict)
+  creator       UserAccount?    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  history       TicketHistory[]
+
+  @@unique([locationId, issueDate, seqNo])
+  @@index([locationId, issueDate, statusId])
+  @@map("ticket")
+}
+
+model TicketHistory {
+  id           Int      @id @default(autoincrement())
+  ticketId     Int      @map("ticket_id")
+  fromStatusId Int?     @map("from_status_id")
+  toStatusId   Int      @map("to_status_id")
+  userId       Int?     @map("user_id")
+  changedAt    DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  ticket     Ticket       @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  fromStatus Status?      @relation("HistoryFrom", fields: [fromStatusId], references: [id], onDelete: Restrict)
+  toStatus   Status       @relation("HistoryTo", fields: [toStatusId], references: [id], onDelete: Restrict)
+  user       UserAccount? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@map("ticket_history")
+}

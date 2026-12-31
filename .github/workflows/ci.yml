@@ -46,15 +46,23 @@ jobs:
   database:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      HUSKY: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install
+        run: npm ci
 
       - name: Create .env with random passwords
         run: |
           umask 077
-          for name in POSTGRES_PASSWORD MIGRATION_DB_PASSWORD APP_DB_PASSWORD; do
+          for name in POSTGRES_PASSWORD MIGRATION_DB_PASSWORD APP_DB_PASSWORD SEED_PASSWORD; do
             value=$(openssl rand -hex 24)
             # Che giá trị, vì log PostgreSQL có thể in cả câu CREATE ROLE khi lỗi.
             echo "::add-mask::$value"
@@ -63,6 +71,29 @@ jobs:
 
       - name: Start PostgreSQL
         run: docker compose up -d --wait
+
+      # Phải chạy trước bước tạo ci_check, vì migrate deploy báo lỗi khi
+      # database đã có bảng lạ.
+      - name: Migrate an empty database
+        run: npm run db:migrate
+
+      - name: Seed twice without duplicates
+        run: |
+          count_rows() {
+            docker compose exec -T postgres sh -c \
+              'PGPASSWORD="$MIGRATION_DB_PASSWORD" psql -h postgres -U kiosk_migration -d kiosk_queue -v ON_ERROR_STOP=1 -At' <<'SQL'
+          SELECT format('SELECT %L, count(*) FROM %I', tablename, tablename)
+          FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+          \gexec
+          SQL
+          }
+          npm run db:seed
+          first=$(count_rows)
+          npm run db:seed
+          second=$(count_rows)
+          echo "$second"
+          grep -qx 'facility|2' <<< "$second"
+          [ "$first" = "$second" ]
 
       # Các bước dưới nối qua "-h postgres" vì image cho 127.0.0.1 và socket
       # trong container vào thẳng, không hỏi mật khẩu.

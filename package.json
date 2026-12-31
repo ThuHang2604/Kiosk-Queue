@@ -16,6 +16,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
     "test": "npm run test --workspaces --if-present",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -27,5 +29,9 @@
     "husky": "^9.1.7",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.79.0"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   }
 }

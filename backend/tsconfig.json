@@ -3,10 +3,10 @@
     "target": "ES2024",
     "module": "NodeNext",
     "types": ["node"],
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "dist",
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "prisma/seed.ts", "prisma.config.ts"]
 }
