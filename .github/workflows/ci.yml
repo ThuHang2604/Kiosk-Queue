@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Audit
+        run: npm audit --audit-level=high
+
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create .env with random passwords
+        run: |
+          umask 077
+          for name in POSTGRES_PASSWORD MIGRATION_DB_PASSWORD APP_DB_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            # Che giá trị, vì log PostgreSQL có thể in cả câu CREATE ROLE khi lỗi.
+            echo "::add-mask::$value"
+            echo "$name=$value" >> .env
+          done
+
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait
+
+      # Các bước dưới nối qua "-h postgres" vì image cho 127.0.0.1 và socket
+      # trong container vào thẳng, không hỏi mật khẩu.
+      - name: Wrong password is rejected
+        run: |
+          if output=$(docker compose exec -T postgres sh -c \
+            'PGPASSWORD=wrong psql -h postgres -U kiosk_app -d kiosk_queue -c "SELECT 1"' 2>&1); then
+            echo "Sai mật khẩu vẫn đăng nhập được"
+            exit 1
+          fi
+          echo "$output"
+          grep -q 'password authentication failed' <<< "$output"
+
+      - name: kiosk_migration can create a table
+        run: |
+          docker compose exec -T postgres sh -c \
+            'PGPASSWORD="$MIGRATION_DB_PASSWORD" psql -h postgres -U kiosk_migration -d kiosk_queue -v ON_ERROR_STOP=1' <<'SQL'
+          CREATE TABLE ci_check (id serial PRIMARY KEY, note text NOT NULL);
+          SQL
+
+      - name: kiosk_app can insert, select, update and delete
+        run: |
+          result=$(docker compose exec -T postgres sh -c \
+            'PGPASSWORD="$APP_DB_PASSWORD" psql -h postgres -U kiosk_app -d kiosk_queue -v ON_ERROR_STOP=1 -Atq' <<'SQL'
+          INSERT INTO ci_check (note) VALUES ('created') RETURNING note;
+          SELECT note FROM ci_check;
+          UPDATE ci_check SET note = 'updated' RETURNING note;
+          DELETE FROM ci_check RETURNING note;
+          SELECT count(*) FROM ci_check;
+          SQL
+          )
+          echo "$result"
+          [ "$result" = $'created\ncreated\nupdated\nupdated\n0' ]
+
+      # 42501 là mã lỗi thiếu quyền. Lỗi kết nối làm psql thoát khác 0, bước thất bại.
+      - name: kiosk_app cannot create or drop a table
+        run: |
+          result=$(docker compose exec -T postgres sh -c \
+            'PGPASSWORD="$APP_DB_PASSWORD" psql -h postgres -U kiosk_app -d kiosk_queue -Atq' <<'SQL'
+          CREATE TABLE ci_denied (id integer);
+          \echo create :SQLSTATE
+          DROP TABLE ci_check;
+          \echo drop :SQLSTATE
+          SQL
+          )
+          echo "$result"
+          [ "$result" = $'create 42501\ndrop 42501' ]
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color

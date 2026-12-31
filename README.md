@@ -31,3 +31,5 @@ Mật khẩu PostgreSQL chỉ được áp dụng ở lần đầu tạo volume.
 | `docker compose stop` | Dừng PostgreSQL, giữ dữ liệu |
 
 Trước mỗi commit, Husky tự chạy lint, kiểm tra kiểu, test và `npm audit`.
+
+Khi push lên `main` và khi có pull request, GitHub Actions chạy lại các kiểm tra này, build và thử phân quyền PostgreSQL.

@@ -9,7 +9,7 @@
 - Thư viện đã được duyệt, chỉ cài ở việc đầu tiên cần đến:
   - Backend: zod, helmet, express-rate-limit, Prisma 7 kèm `@prisma/adapter-pg` (không dùng Prisma 8), jsonwebtoken, argon2, node-cron.
   - Frontend: Tailwind CSS, React Router, TanStack Query.
-  - Phát triển: tsx, Vitest, Supertest, ESLint kèm eslint-plugin-security, Husky.
+  - Phát triển: tsx, Vitest, Supertest, ESLint kèm eslint-plugin-security, Husky, GitHub Actions (chỉ dùng action chính thức actions/checkout và actions/setup-node).
 - Nguồn yêu cầu: Brief v3, Flow v3 (có ERD), Danh sách màn hình và chức năng v3. Không có tài liệu nào trong tay thì hỏi tôi, không đoán.
 - Chỉ làm phần "Chính". Phần "Bổ sung" chỉ làm khi tôi yêu cầu. Không làm phần "Ngoài phạm vi".
 
@@ -71,7 +71,7 @@ Không tắt hay nới lỏng kiểm tra bảo mật để code chạy được.
 - Ngoại lệ duy nhất: file `AGENTS.md` và `CLAUDE.md`, vì công cụ cần đúng tên file để tự đọc luật. Không tự sửa nội dung hai file này khi tôi chưa yêu cầu.
 - Dùng đúng `user.name` và `user.email` trong cấu hình git của tôi. Không sửa cấu hình git.
 - Giữ nguyên giấy phép và ghi nguồn của thư viện hoặc code bên thứ ba.
-- Chỉ commit hoặc push khi tôi yêu cầu. Mỗi commit một việc, dạng `feat: ...`, `fix: ...`. Không dùng `--no-verify`.
+- Chỉ commit hoặc push khi tôi yêu cầu. Mỗi commit một việc, dạng `feat: ...`, `fix: ...`. Không dùng `--no-verify`. Nội dung commit viết bằng tiếng Anh.
 - Phải hỏi trước khi: xoá file không phải do bạn vừa tạo, xoá hoặc reset cơ sở dữ liệu, xoá Docker volume, force push, `git reset --hard`, viết lại lịch sử git.
 - Đổi cấu trúc cơ sở dữ liệu bằng migration mới. Không sửa migration đã commit.
 
@@ -110,6 +110,7 @@ Kiosk-Queue/
 ├── docker-compose.yml
 ├── docker/init-roles.sh                 # tạo tài khoản cơ sở dữ liệu
 ├── .husky/pre-commit
+├── .github/workflows/ci.yml            # kiểm tra tự động khi push và PR
 ├── README.md
 ├── AGENTS.md                            # luật này, nguồn duy nhất
 ├── CLAUDE.md                            # một dòng trỏ đến AGENTS.md
